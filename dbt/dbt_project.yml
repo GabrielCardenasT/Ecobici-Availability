@@ -28,6 +28,11 @@ vars:
   # Increase to 7 for the staging model in production.
   lookback_days: 2
 
+  # History used by mart_hourly_baseline to learn what "normal" availability
+  # looks like for each zone, day type and hour. Reads the raw table directly
+  # (staging only keeps lookback_days), so it is independent of lookback_days.
+  baseline_days: 28
+
   # Alert threshold: stations below this availability fraction trigger alerts.
   # Matches the 10% threshold from Phase 1 schema.py.
   alert_threshold_pct: 0.10

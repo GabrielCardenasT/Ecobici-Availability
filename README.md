@@ -42,7 +42,7 @@ Python ingestion script
 BigQuery Sandbox
 (partitioned by day, clustered by station_id)
 ↓
-dbt Core (5 models, 21 tests)
+dbt Core (10 models, 56 tests)
 staging → intermediate → marts
 ↓
 Looker Studio Dashboard
@@ -69,7 +69,7 @@ Looker Studio Dashboard
 ## Data Quality
 
 Every change goes through a pull request and runs `dbt build` against
-BigQuery: 8 models, 41 tests (schema tests, accepted ranges/values, and
+BigQuery: 10 models, 56 tests (schema tests, accepted ranges/values, and
 regression tests for bugs that once shipped).
 
 | Issue found in the dashboard | Root cause | Fix |
@@ -98,7 +98,9 @@ mart_rebalancing_alerts (table) — one row per active alert, ranked by dispatch
 mart_cluster_health (table) — zone-level aggregations + system-wide availability
 mart_latest_snapshot (table) — current state of every station
 mart_pipeline_audit (table) — hourly ingestion health (polls, feed coverage, status)
-mart_system_kpis (table) — system-wide KPIs per snapshot with 24h comparison (dashboard KPI row)
+mart_system_kpis (table) — system-wide KPIs per snapshot with 24h comparison and hourly baseline (dashboard KPI row)
+mart_zone_kpis (table) — the same KPIs per zone, additive, so the dashboard zone filter drives the KPI tiles
+mart_hourly_baseline (table) — typical availability per zone × weekday/weekend × hour, learned from 28 days of raw history
 
 
 ## Running Locally

@@ -116,3 +116,51 @@ models:
           - accepted_values:
               arguments:
                 values: ['Empty','Critical (<10% bikes)','Full (<10% docks)','Normal']
+
+  - name: mart_hourly_baseline
+    description: Typical availability per zone x day type x hour, learned from the last baseline_days of raw history (today excluded).
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [zone, day_type, hour_of_day]
+    columns:
+      - name: zone
+        tests: [not_null]
+      - name: day_type
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['weekday', 'weekend']
+      - name: hour_of_day
+        tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 23
+      - name: baseline_availability_pct
+        tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+
+  - name: mart_zone_kpis
+    description: KPIs per zone per snapshot with 24h-earlier values and the hourly baseline. Additive across zones.
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [ingested_at_utc, neighborhood_cluster]
+    columns:
+      - name: neighborhood_cluster
+        description: Same field name as the other marts so one Looker Zone control filters them all.
+        tests: [not_null]
+      - name: availability_pct
+        tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+      - name: is_latest_snapshot
+        tests: [not_null]
