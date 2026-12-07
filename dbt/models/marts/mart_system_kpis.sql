@@ -86,6 +86,15 @@ SELECT
     y.full_stations         - y.full_stations_24h_ago                       AS full_stations_delta_24h,
     y.stations_to_rebalance - y.stations_to_rebalance_24h_ago               AS stations_to_rebalance_delta_24h,
     p.pipeline_uptime_24h,
+    -- What is normal for this hour on this kind of day (mart_hourly_baseline).
+    b.baseline_availability_pct,
+    b.baseline_p25,
+    b.baseline_p75,
+    ROUND(y.system_availability_pct - b.baseline_availability_pct, 4)       AS availability_vs_baseline,
     y.ingested_at_utc = MAX(y.ingested_at_utc) OVER ()                      AS is_latest_snapshot
 FROM with_yesterday y
 CROSS JOIN pipeline_uptime p
+LEFT JOIN {{ ref('mart_hourly_baseline') }} b
+    ON  b.zone        = 'All zones'
+    AND b.day_type    = IF(EXTRACT(DAYOFWEEK FROM y.ingested_at_cdmx) IN (1, 7), 'weekend', 'weekday')
+    AND b.hour_of_day = EXTRACT(HOUR FROM y.ingested_at_cdmx)
