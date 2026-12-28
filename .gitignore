@@ -1,4 +1,4 @@
-﻿.env
+.env
 .venv/
 __pycache__/
 *.pyc
@@ -12,3 +12,10 @@ infrastructure/terraform.tfvars
 dbt/target/
 dbt/dbt_packages/
 dbt/logs/
+
+# Local tooling
+logs/
+dbt/.user.yml
+.pytest_cache/
+.ruff_cache/
+functions/dist/

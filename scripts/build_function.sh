@@ -106,6 +106,7 @@ cp "${FUNCTIONS_DIR}/requirements.txt" "${STAGING_DIR}/requirements.txt"
 #   ingestion/__init__.py
 #   ingestion/gbfs_client.py
 #   ingestion/schema.py
+#   ingestion/validation.py
 #
 # This matches how Python resolves `from ingestion.gbfs_client import ...`
 # when running inside the Cloud Run container.
@@ -113,6 +114,7 @@ mkdir -p "${STAGING_DIR}/ingestion"
 cp "${INGESTION_DIR}/__init__.py"    "${STAGING_DIR}/ingestion/__init__.py"
 cp "${INGESTION_DIR}/gbfs_client.py" "${STAGING_DIR}/ingestion/gbfs_client.py"
 cp "${INGESTION_DIR}/schema.py"      "${STAGING_DIR}/ingestion/schema.py"
+cp "${INGESTION_DIR}/validation.py"  "${STAGING_DIR}/ingestion/validation.py"
 # Deliberately NOT copying extract.py — that's the local CLI, not needed in cloud
 
 # Create the ZIP from inside the staging directory so paths in the ZIP

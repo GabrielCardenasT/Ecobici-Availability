@@ -26,7 +26,7 @@ from pathlib import Path
 import pandas as pd
 
 from ingestion.gbfs_client import get_enriched_snapshot
-from ingestion.schema import StationSnapshot
+from ingestion.validation import validate_snapshot
 
 # ---------------------------------------------------------------------------
 # Logging setup — structured format for easy grep in Cloud Logs later
@@ -37,32 +37,6 @@ logging.basicConfig(
     datefmt="%Y-%m-%dT%H:%M:%S",
 )
 logger = logging.getLogger(__name__)
-
-
-# ---------------------------------------------------------------------------
-# Validation
-# ---------------------------------------------------------------------------
-
-def validate_snapshot(df: pd.DataFrame) -> tuple[pd.DataFrame, list[dict]]:
-    """
-    Runs each row through StationSnapshot Pydantic model.
-
-    Returns:
-        - valid_df   : rows that passed validation
-        - error_rows : list of dicts with row data + validation error message
-    """
-    valid_rows = []
-    error_rows = []
-
-    for _, row in df.iterrows():
-        try:
-            StationSnapshot(**row.to_dict())
-            valid_rows.append(row)
-        except Exception as e:
-            error_rows.append({"station_id": row.get("station_id"), "error": str(e)})
-
-    valid_df = pd.DataFrame(valid_rows) if valid_rows else pd.DataFrame()
-    return valid_df, error_rows
 
 
 # ---------------------------------------------------------------------------

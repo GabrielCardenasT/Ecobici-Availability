@@ -38,7 +38,7 @@ import functions_framework
 
 from bq_writer import BigQueryWriter, BigQueryWriteError
 from ingestion.gbfs_client import get_enriched_snapshot
-from ingestion.schema import StationSnapshot
+from ingestion.validation import validate_snapshot
 
 # =============================================================================
 # Structured logging — outputs JSON to stdout, parsed by Cloud Logging
@@ -181,38 +181,6 @@ def _parse_request(request: flask.Request) -> dict:
 
 
 # =============================================================================
-# Pydantic row validation — same logic as local extract.py
-# =============================================================================
-
-def _validate_dataframe(df):
-    """
-    Validates every row. Returns (valid_df, error_count).
-    We log errors but don't fail the invocation — partial writes are
-    better than dropping the entire batch over one malformed station.
-    """
-    import pandas as pd
-    valid_rows = []
-    error_count = 0
-
-    for _, row in df.iterrows():
-        try:
-            StationSnapshot(**row.to_dict())
-            valid_rows.append(row)
-        except Exception as exc:
-            error_count += 1
-            logger.warning(
-                "Row validation failed",
-                extra={
-                    "station_id": row.get("station_id"),
-                    "validation_error": str(exc),
-                },
-            )
-
-    valid_df = pd.DataFrame(valid_rows) if valid_rows else df.__class__()
-    return valid_df, error_count
-
-
-# =============================================================================
 # Core ingestion handler
 # =============================================================================
 
@@ -249,7 +217,10 @@ def _run_ingestion() -> dict:
     )
 
     # ── Step 2: Validate ───────────────────────────────────────────────────────
-    valid_df, validation_errors = _validate_dataframe(snapshot_df)
+    valid_df, errors = validate_snapshot(snapshot_df)
+    validation_errors = len(errors)
+    for err in errors:
+        logger.warning("Row validation failed", extra=err)
 
     critical_bike_alerts = int(valid_df["is_critically_low_bikes"].sum())
     critical_dock_alerts = int(valid_df["is_critically_low_docks"].sum())

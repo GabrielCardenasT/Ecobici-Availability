@@ -1,5 +1,7 @@
 name: ECOBICI Ingestion Pipeline
 
+# GitHub's own cron is often delayed, so cron-job.org fires repository_dispatch
+# every 15 minutes. The hourly schedule is the fallback if that service is down.
 on:
   repository_dispatch:
     types: [trigger-ingestion]
@@ -7,47 +9,61 @@ on:
   schedule:
     - cron: '0 * * * *'
 
+permissions:
+  contents: read
+
+# Two overlapping runs would rebuild the same tables at the same time.
+concurrency:
+  group: ingestion
+  cancel-in-progress: false
+
 jobs:
   ingest:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
+    env:
+      GOOGLE_APPLICATION_CREDENTIALS: /tmp/sa_key.json
+
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
           cache: 'pip'
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dbt.txt
 
       - name: Install dependencies
         run: pip install -r requirements.txt
 
       - name: Write GCP credentials
-        run: echo '${{ secrets.GCP_SA_KEY }}' > /tmp/sa_key.json
+        run: printf '%s' "$GCP_SA_KEY" > "$GOOGLE_APPLICATION_CREDENTIALS"
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
 
-      - name: Run ingestion
+      - name: Validate and load snapshot
         run: python ingest_to_bq.py
         env:
-          GOOGLE_APPLICATION_CREDENTIALS: /tmp/sa_key.json
           GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
           BQ_DATASET_ID: ${{ secrets.BQ_DATASET_ID }}
           BQ_TABLE_ID: ${{ secrets.BQ_TABLE_ID }}
 
       - name: Install dbt
-        run: pip install dbt-core dbt-bigquery
+        run: pip install -r requirements-dbt.txt
 
-      - name: Run dbt models
+      # build = run + test in dependency order: if a model fails its tests,
+      # everything downstream is skipped and keeps the last good data.
+      - name: Build and test dbt models
+        working-directory: dbt
         run: |
-          cd dbt
           dbt deps
-          dbt run --target ci --profiles-dir .
-          dbt test --target ci --profiles-dir .
-        env:
-          GOOGLE_APPLICATION_CREDENTIALS: /tmp/sa_key.json
+          dbt build --target ci --profiles-dir .
 
       - name: Clean up credentials
         if: always()
-        run: rm -f /tmp/sa_key.json
+        run: rm -f "$GOOGLE_APPLICATION_CREDENTIALS"

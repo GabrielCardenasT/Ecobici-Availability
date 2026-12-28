@@ -11,7 +11,6 @@ function that other modules should call.
 """
 
 import logging
-import time
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -170,8 +169,12 @@ def _enrich_snapshot(
         df["num_bikes_available"] + df["num_docks_available"]
     )
 
-    # Guard against stations with 0 operational slots (maintenance mode)
-    safe_capacity = df["total_operational_capacity"].replace(0, pd.NA)
+    # Stations with 0 operational slots (maintenance) get NaN ratios, which
+    # load as NULL. .where() keeps the column float; pd.NA would turn it into
+    # object dtype and make the alert flags below NULL instead of False.
+    safe_capacity = df["total_operational_capacity"].where(
+        df["total_operational_capacity"] > 0
+    )
 
     # --- Availability ratios ---
     df["availability_pct"] = (df["num_bikes_available"] / safe_capacity).round(4)

@@ -1,17 +1,19 @@
 """
 ingest_to_bq.py
 ---------------
-Called by GitHub Actions. Fetches live ECOBICI snapshot and writes to BigQuery.
+Production entrypoint, called by GitHub Actions every 15 minutes:
+fetch the live ECOBICI snapshot, enforce the data contract, append to BigQuery.
 """
 
+import logging
 import os
 import sys
-import logging
-from google.cloud import bigquery
-from google.api_core.exceptions import GoogleAPICallError
+
 import pandas as pd
+from google.cloud import bigquery
 
 from ingestion.gbfs_client import get_enriched_snapshot
+from ingestion.validation import enforce_contract
 
 logging.basicConfig(
     level=logging.INFO,
@@ -29,6 +31,7 @@ def write_to_bigquery(df: pd.DataFrame, project_id: str, dataset_id: str, table_
     )
 
     # Strip timezone info after converting to UTC — pyarrow needs naive datetimes
+    df = df.copy()
     for col in df.select_dtypes(include=["datetimetz"]).columns:
         df[col] = df[col].dt.tz_convert("UTC").dt.tz_localize(None)
 
@@ -39,7 +42,23 @@ def write_to_bigquery(df: pd.DataFrame, project_id: str, dataset_id: str, table_
     return len(df)
 
 
-def main():
+def write_run_summary(fetched: int, written: int, errors: list[dict]) -> None:
+    """Adds a small report to the GitHub Actions run page (no-op elsewhere)."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    lines = [
+        "### Ingestion",
+        "| Stations fetched | Rows written | Rows rejected |",
+        "|---|---|---|",
+        f"| {fetched} | {written} | {len(errors)} |",
+    ]
+    lines += [f"- station `{e['station_id']}`: {e['error']}" for e in errors[:20]]
+    with open(path, "a", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def main() -> None:
     project_id = os.environ.get("GCP_PROJECT_ID")
     dataset_id = os.environ.get("BQ_DATASET_ID")
     table_id   = os.environ.get("BQ_TABLE_ID")
@@ -52,7 +71,13 @@ def main():
     snapshot_df, _ = get_enriched_snapshot()
     logger.info("Fetched %d stations.", len(snapshot_df))
 
-    rows = write_to_bigquery(snapshot_df, project_id, dataset_id, table_id)
+    valid_df, errors = enforce_contract(snapshot_df)
+    for err in errors:
+        logger.warning("Rejected station_id=%s | %s", err["station_id"], err["error"])
+    logger.info("Data contract: %d valid, %d rejected.", len(valid_df), len(errors))
+
+    rows = write_to_bigquery(valid_df, project_id, dataset_id, table_id)
+    write_run_summary(len(snapshot_df), rows, errors)
     logger.info("Pipeline complete. %d rows in BigQuery.", rows)
 
 
