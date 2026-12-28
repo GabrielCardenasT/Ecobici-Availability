@@ -1,132 +1,147 @@
 # ECOBICI Real-Time Rebalancing & Availability Pipeline
 
-![Pipeline Status](https://github.com/GabrielCardenasT/Ecobici-Availability/actions/workflows/ingest.yml/badge.svg)
+[![Ingestion](https://github.com/GabrielCardenasT/Ecobici-Availability/actions/workflows/ingest.yml/badge.svg)](https://github.com/GabrielCardenasT/Ecobici-Availability/actions/workflows/ingest.yml)
+[![CI](https://github.com/GabrielCardenasT/Ecobici-Availability/actions/workflows/ci.yml/badge.svg)](https://github.com/GabrielCardenasT/Ecobici-Availability/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.12-blue)
 ![BigQuery](https://img.shields.io/badge/BigQuery-Sandbox-orange)
 ![dbt](https://img.shields.io/badge/dbt-1.12-red)
 
-> A production-grade data pipeline tracking real-time bikeshare availability
-> across 677 stations in Mexico City, built entirely on free-tier infrastructure.
+Tracks the 677 stations of Mexico City's public bikeshare every 15 minutes and
+shows which ones need bikes, which ones need docks, and whether that is normal
+for the hour. It runs on free tiers only.
 
-## 🔴 Live Dashboard
-**[→ View on Looker Studio](https://datastudio.google.com/reporting/55f90a71-20f4-45bb-8e8f-5312a3e9ecbd)**
+**[Open the live dashboard →](https://datastudio.google.com/reporting/55f90a71-20f4-45bb-8e8f-5312a3e9ecbd)**
 
-## Dashboard Preview
-<img width="1916" height="978" alt="image" src="https://github.com/user-attachments/assets/5aeb0733-ecf2-48f3-81f3-69516be6dd5a" />
+![Dashboard: KPIs with 24h change, station map, status by zone and availability against its 28-day baseline](docs/dashboard.png)
 
+## In numbers
 
+As of 28 December 2026, after three months in production:
 
----
+| | |
+|---|---|
+| Pipeline runs | 8,900+, of which 22 failed (99.7% success) |
+| Station readings ingested | about 6 million |
+| Time from API call to tested dashboard tables | about 90 seconds |
+| Infrastructure cost | $0 |
 
-## The Problem
+## The problem
 
-During CDMX morning rush hour, bikes drain from residential zones like
-Roma/Condesa and overflow into corporate zones like Reforma/Polanco.
-Rebalancing crews operate blind — no real-time intelligence, no priority signals.
+In the morning rush, bikes leave residential zones such as Roma / Condesa and
+pile up in office zones such as Reforma / Polanco. A map of the current state
+is not enough to act on: 30% availability can be normal at 19:00 and a warning
+sign at 11:00. This project answers three questions:
 
-## The Solution
+1. Which stations should a rebalancing crew visit first?
+2. Is this zone worse than usual for this hour and type of day?
+3. Can I trust the data I am looking at?
 
-An automated pipeline that polls the live ECOBICI GBFS API every 15 minutes,
-computes depletion velocity per station, and surfaces rebalancing alerts to an
-operations dashboard before stations run critically low.
+## Architecture
 
-## Pipeline Architecture
-ECOBICI GBFS API (677 stations)
-↓
-every 15 min
-GitHub Actions CI/CD
-↓
-Python ingestion script
-(Pydantic validation)
-↓
-BigQuery Sandbox
-(partitioned by day, clustered by station_id)
-↓
-dbt Core (10 models, 56 tests)
-staging → intermediate → marts
-↓
-Looker Studio Dashboard
-
-
-## Key Technical Decisions
-
-- **GitHub Actions over Cloud Run** — BigQuery Sandbox blocks streaming inserts
-  and DML, so the pipeline uses load jobs triggered by CI/CD instead of a
-  serverless function. Same automation, zero cost.
-
-- **Partitioned + clustered BigQuery tables** — raw table partitioned by
-  `ingested_at_utc` (DAY) and clustered by `station_id`. Reduces bytes scanned
-  by ~80% on per-station time-series queries.
-
-- **Depletion velocity via LAG window** — dbt computes bikes-per-minute drain
-  rate using `LAG() OVER (PARTITION BY station_id ORDER BY ingested_at_utc)`.
-  NULL-guarded for gaps > 30 minutes to avoid false alerts during outages.
-
-- **Terraform IaC** — full infrastructure defined as code (BigQuery datasets,
-  GCS buckets, IAM, Cloud Scheduler). Not deployed due to Sandbox constraints
-  but production-ready for a billing-enabled project.
-
-## Data Quality
-
-Every change goes through a pull request and runs `dbt build` against
-BigQuery: 10 models, 56 tests (schema tests, accepted ranges/values, and
-regression tests for bugs that once shipped).
-
-| Issue found in the dashboard | Root cause | Fix |
-|---|---|---|
-| Empty stations had dispatch priority **0** | `COALESCE(velocity, …)` treats `0.0` as a value, not as missing | Empty station = 1.0; only *draining* raises urgency |
-| “Pipeline failures” every night | Audit measured renting stations; ECOBICI closes 00:30–05:00 | Audit reads the raw feed; hours labelled `system_closed` / `in_progress` |
-| Availability KPI overstated (24% vs **20%**) | Averaged zones equally, over 2 days of history | Capacity-weighted `system_availability_pct` on the latest snapshot |
-| Same empty station raised 2–3 alerts | Drain/imminent rules fired at 0 bikes | Those alerts require ≥ 1 bike; empty = `BIKE_SHORTAGE` only |
-
-## Stack
+```mermaid
+flowchart LR
+    A[ECOBICI GBFS API<br/>677 stations] --> B[Python<br/>fetch + enrich]
+    B --> C{Pydantic<br/>data contract}
+    C -- valid --> D[(BigQuery raw<br/>partitioned by day)]
+    C -- over 5% invalid --> X[Run fails<br/>nothing is written]
+    D --> E[dbt: 11 models, 60 tests<br/>staging → intermediate → marts]
+    E --> F[Looker Studio]
+    G[GitHub Actions<br/>every 15 min] -.-> B
+    G -.-> E
+```
 
 | Layer | Technology |
 |---|---|
 | Ingestion | Python 3.12, Requests, Pydantic |
-| Orchestration | GitHub Actions (cron every 15 min) |
+| Orchestration | GitHub Actions, triggered every 15 min by cron-job.org with an hourly fallback |
 | Warehouse | BigQuery Sandbox |
 | Transformation | dbt Core 1.12 |
-| Infrastructure | Terraform (IaC) |
+| CI | ruff, pytest and dbt parse on every pull request |
+| Infrastructure as code | Terraform (written, not deployed: Sandbox has no billing) |
 | Dashboard | Looker Studio |
 
-## dbt Models
-stg_station_snapshots (view) — clean + filter raw snapshots
-int_station_velocity (table) — LAG window, depletion velocity
-int_neighborhood_clusters (table) — station → CDMX zone mapping
-mart_rebalancing_alerts (table) — one row per active alert, ranked by dispatch priority
-mart_cluster_health (table) — zone-level aggregations + system-wide availability
-mart_latest_snapshot (table) — current state of every station
-mart_pipeline_audit (table) — hourly ingestion health (polls, feed coverage, status)
-mart_system_kpis (table) — system-wide KPIs per snapshot with 24h comparison and hourly baseline (dashboard KPI row)
-mart_zone_kpis (table) — the same KPIs per zone, additive, so the dashboard zone filter drives the KPI tiles
-mart_hourly_baseline (table) — typical availability per zone × weekday/weekend × hour, learned from 28 days of raw history
+## Design decisions
 
+- **Load jobs instead of streaming.** Sandbox blocks streaming inserts and DML.
+  Load jobs are free, so GitHub Actions replaces the Cloud Run + Scheduler
+  design that remains in `functions/` and `infrastructure/`.
+- **A data contract at the door.** Every row is validated before loading. A
+  few bad stations are rejected and logged. Above 5% the feed itself is
+  probably broken, so the run fails and writes nothing.
+- **`dbt build`, not `run` then `test`.** Tests run right after each model. If
+  one fails, the models that depend on it keep their last good version.
+- **A baseline instead of an average.** `mart_hourly_baseline` learns what is
+  typical per zone, weekday or weekend, and hour from 28 days of history.
+- **Depletion velocity.** `LAG()` per station gives bikes per minute. Gaps
+  longer than 30 minutes return NULL, so an outage does not look like a drain.
 
-## Running Locally
+## Bugs found in production
+
+Most of what I learned came from numbers that looked wrong on the dashboard.
+Where a dbt test could catch the bug again, there is one.
+
+| Symptom | Root cause | Fix |
+|---|---|---|
+| Empty stations had dispatch priority **0** | `COALESCE(velocity, …)` treats `0.0` as a value, not as missing | Empty station = 1.0; only *draining* raises urgency |
+| "Pipeline failures" every night | The audit counted renting stations; ECOBICI closes 00:30–05:00 | Audit reads the raw feed and labels those hours `system_closed` |
+| Availability overstated (24% vs **20%**) | Zones averaged equally, over 2 days of history | Capacity-weighted availability on the latest snapshot |
+| One empty station raised 2–3 alerts | Drain rules fired at 0 bikes | Those alerts require at least 1 bike |
+| Half of the stations in "Other zone" | Five zones did not cover the system's expansion | Ten zones cover all 677 stations; a test warns if coverage drops |
+| A dashboard page stopped working | Its view was created by hand and Sandbox deletes objects after 60 days | The view is now a dbt model, recreated on every run |
+
+## dbt models
+
+| Model | Purpose |
+|---|---|
+| `stg_station_snapshots` | Clean, filtered raw snapshots |
+| `int_station_velocity` | Bikes per minute gained or lost by each station |
+| `int_neighborhood_clusters` | Station → CDMX zone |
+| `mart_rebalancing_alerts` | Active alerts ranked by dispatch priority |
+| `mart_latest_snapshot` | Current state of every station |
+| `mart_system_kpis` | System KPIs per snapshot, with 24h change and baseline |
+| `mart_zone_kpis` | The same KPIs per zone |
+| `mart_cluster_health` | Zone health score and flow direction |
+| `mart_hourly_baseline` | Typical availability per zone, day type and hour |
+| `vw_zone_availability_by_hour` | Hourly pattern of each zone |
+| `mart_pipeline_audit` | Hourly ingestion health |
+
+## Known limitations
+
+- Sandbox keeps 60 days of data, so year-over-year comparisons are not possible.
+- Zones are bounding boxes, not official neighborhood limits. Stations near a
+  border can fall on the neighboring side.
+- The feed reports bikes, not trips. A station with equal arrivals and
+  departures looks idle.
+
+**Next:** predict which stations will be empty in the next hour, using the
+baseline as the benchmark to beat.
+
+## Run it locally
 
 ```bash
-# Clone and set up
 git clone https://github.com/GabrielCardenasT/Ecobici-Availability.git
 cd Ecobici-Availability
-py -3.12 -m venv .venv
-.venv\Scripts\Activate.ps1      # Windows
-pip install -r requirements.txt
+python -m venv .venv            # Windows: py -3.12 -m venv .venv
+source .venv/bin/activate       # Windows: .venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
 
-# Run live extraction
-python -m ingestion.extract
+python -m ingestion.extract --no-save   # live snapshot, no credentials needed
+pytest                                  # unit tests
 ```
 
-## Project Structure
-ingestion/ Python extraction + Pydantic schema validation
-functions/ Cloud Run Function (production deployment)
-infrastructure/ Terraform IaC — BigQuery, GCS, IAM, Scheduler
-dbt/ Analytics models (staging → intermediate → marts)
-.github/ GitHub Actions CI/CD workflow
+## Project structure
 
-## Data Source
+```
+ingest_to_bq.py    Production entrypoint: fetch → validate → load
+ingestion/         API client, schema and data contract
+dbt/               Models, tests and macros
+tests/             Python unit tests
+.github/workflows/ Ingestion (every 15 min) and CI
+functions/         Cloud Run version of the ingestion (not deployed)
+infrastructure/    Terraform for that version (not deployed)
+```
 
-ECOBICI GBFS feed — Mexico City's public bikeshare open data API.
-Updated every ~5 minutes by Lyft/ECOBICI infrastructure.
-`https://gbfs.mex.lyftbikes.com/gbfs/gbfs.json`
+## Data source
 
+[ECOBICI GBFS feed](https://gbfs.mex.lyftbikes.com/gbfs/gbfs.json), the public
+open data API of Mexico City's bikeshare system.

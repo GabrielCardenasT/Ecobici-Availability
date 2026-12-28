@@ -164,3 +164,18 @@ models:
                 max_value: 1
       - name: is_latest_snapshot
         tests: [not_null]
+
+  - name: vw_zone_availability_by_hour
+    description: Typical availability per zone and hour of day (all day types together). Feeds the Hourly Patterns page.
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [zona, hora_cdmx]
+    columns:
+      - name: avg_availability
+        tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 1

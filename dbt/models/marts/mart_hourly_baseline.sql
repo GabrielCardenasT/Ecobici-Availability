@@ -39,7 +39,8 @@ raw_rows AS (
         DATETIME(ingested_at_utc, 'America/Mexico_City')            AS ingested_at_cdmx,
         {{ neighborhood_cluster('lat', 'lon') }}                    AS zone,
         num_bikes_available,
-        total_operational_capacity
+        total_operational_capacity,
+        is_critically_low_bikes
     FROM {{ source('ecobici_raw', 'station_snapshots') }}
     -- Satisfies require_partition_filter on the raw table
     WHERE ingested_at_utc >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL {{ var('baseline_days') }} DAY)
@@ -67,7 +68,9 @@ per_snapshot AS (
         ingested_at_utc,
         ANY_VALUE(ingested_at_cdmx)                                AS ingested_at_cdmx,
         zone,
-        SAFE_DIVIDE(SUM(num_bikes_available), SUM(total_operational_capacity)) AS availability_pct
+        SAFE_DIVIDE(SUM(num_bikes_available), SUM(total_operational_capacity)) AS availability_pct,
+        AVG(num_bikes_available)                                   AS bikes_per_station,
+        COUNTIF(is_critically_low_bikes)                           AS critical_stations
     FROM in_service
     GROUP BY ingested_at_utc, zone
 
@@ -77,7 +80,9 @@ per_snapshot AS (
         ingested_at_utc,
         ANY_VALUE(ingested_at_cdmx),
         'All zones',
-        SAFE_DIVIDE(SUM(num_bikes_available), SUM(total_operational_capacity))
+        SAFE_DIVIDE(SUM(num_bikes_available), SUM(total_operational_capacity)),
+        AVG(num_bikes_available),
+        COUNTIF(is_critically_low_bikes)
     FROM in_service
     GROUP BY ingested_at_utc
 
@@ -91,7 +96,9 @@ labelled AS (
         IF(EXTRACT(DAYOFWEEK FROM ingested_at_cdmx) IN (1, 7), 'weekend', 'weekday') AS day_type,
         EXTRACT(HOUR FROM ingested_at_cdmx)                                         AS hour_of_day,
         DATE(ingested_at_cdmx)                                                      AS service_date,
-        availability_pct
+        availability_pct,
+        bikes_per_station,
+        critical_stations
     FROM per_snapshot
     WHERE availability_pct IS NOT NULL
 
@@ -104,6 +111,8 @@ SELECT
     ROUND(AVG(availability_pct), 4)                                  AS baseline_availability_pct,
     ROUND(APPROX_QUANTILES(availability_pct, 4)[OFFSET(1)], 4)       AS baseline_p25,
     ROUND(APPROX_QUANTILES(availability_pct, 4)[OFFSET(3)], 4)       AS baseline_p75,
+    ROUND(AVG(bikes_per_station), 2)                                 AS avg_bikes_per_station,
+    SUM(critical_stations)                                           AS critical_station_readings,
     COUNT(*)                                                         AS snapshots_used,
     COUNT(DISTINCT service_date)                                     AS days_used
 FROM labelled
