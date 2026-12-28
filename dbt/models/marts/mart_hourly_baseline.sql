@@ -15,7 +15,7 @@
   the honest benchmark.
 
   Grain: one row per zone x day_type x hour_of_day.
-    zone      : the five operational zones, 'Otra Zona', and 'All zones'
+    zone      : each operational zone, plus 'All zones'
     day_type  : 'weekday' | 'weekend' (commuting patterns differ)
 
   Why read the raw source and not staging?

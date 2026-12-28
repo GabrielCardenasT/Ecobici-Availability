@@ -2,7 +2,7 @@
 # dbt_project.yml
 #
 # dbt Core project configuration for the ECOBICI rebalancing pipeline.
-# Target: BigQuery, dbt-core 1.8.x, dbt-bigquery 1.8.x
+# Target: BigQuery, dbt-core 1.12.x, dbt-bigquery 1.12.x
 # =============================================================================
 
 name: "ecobici_pipeline"
@@ -43,14 +43,6 @@ vars:
   service_close_time: "00:30:00"
   service_open_time:  "05:00:00"
 
-  # Neighborhood clusters — used by int_neighborhood_clusters.
-  # Defined here so they can be overridden in tests without changing SQL.
-  cdmx_cluster_names:
-    - "Roma / Condesa"
-    - "Reforma / Polanco"
-    - "Centro Histórico"
-    - "Doctores / Narvarte"
-    - "Tlatelolco / Tepito"
 
 # ── Materializations by layer ─────────────────────────────────────────────────
 # Staging: views — cheap, always fresh, no storage cost.

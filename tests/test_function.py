@@ -1,41 +1,32 @@
 """
-test_function_integration.py
-------------------------------
-Validates the Cloud Run Function's HTTP handling, logging, and orchestration
-logic without a real GCP project or live GBFS connection.
-
-Tests cover:
-  1. Health check GET / returns 200
-  2. Missing Content-Type returns 400
-  3. Empty body returns 400
-  4. Valid POST triggers ingestion cycle (dry run)
-  5. Structured log output is valid JSON
-  6. Type normalization produces BQ-safe values
-  7. bq_writer handles empty DataFrames gracefully
+Cloud Run Function: HTTP handling, structured logs and orchestration, tested
+without a GCP project or a live GBFS connection (DRY_RUN).
 """
 
-import sys, os, json
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "functions"))
-sys.path.insert(0, os.path.dirname(__file__))
-
-# ── Patch environment before importing main ────────────────────────────────────
-os.environ["DRY_RUN"]        = "true"
-os.environ["GCP_PROJECT_ID"] = "test-project"
-os.environ["BQ_DATASET_ID"]  = "ecobici_raw"
-os.environ["BQ_TABLE_ID"]    = "station_snapshots"
-
-import io
-import pandas as pd
-import numpy as np
+import json
+import logging
+import os
+import sys
 from datetime import datetime, timezone
-from unittest.mock import patch, MagicMock
+from pathlib import Path
+from unittest.mock import MagicMock, patch
 
-# ── Import function modules ────────────────────────────────────────────────────
-import importlib
+import numpy as np
+import pandas as pd
 
-# Import bq_writer directly (no GCP call at import time)
-import functions.bq_writer as bq_writer_module
-from functions.bq_writer import BigQueryWriter
+# In the deployed package main.py and bq_writer.py sit at the root of the zip.
+sys.path.insert(0, str(Path(__file__).parents[1] / "functions"))
+os.environ.update(
+    DRY_RUN="true",
+    GCP_PROJECT_ID="test-project",
+    BQ_DATASET_ID="ecobici_raw",
+    BQ_TABLE_ID="station_snapshots",
+)
+
+import main as function_main  # noqa: E402
+from bq_writer import BigQueryWriter  # noqa: E402
+
+ingest = function_main.ingest
 
 
 # =============================================================================
@@ -109,42 +100,35 @@ MOCK_SNAPSHOT_DATA = {
 
 def test_health_check():
     """GET / should return 200 healthy without triggering ingestion."""
-    from functions.main import ingest
     req = make_flask_request(method="GET", path="/health")
     resp = ingest(req)
     assert resp.status_code == 200
     body = json.loads(resp.get_data())
     assert body["status"] == "healthy"
-    print("  ✓ Health check GET /health → 200")
 
 
 def test_non_json_content_type_returns_400():
     """Requests without application/json should be rejected cleanly."""
-    from functions.main import ingest
     req = make_flask_request(method="POST", content_type="text/plain")
     req.is_json = False
     resp = ingest(req)
     assert resp.status_code == 400
     body = json.loads(resp.get_data())
     assert "error" in body
-    print("  ✓ Non-JSON Content-Type → 400")
 
 
 def test_empty_body_returns_400():
     """Empty POST body should return 400."""
-    from functions.main import ingest
     req = make_flask_request(method="POST", json_body=None)
     resp = ingest(req)
     assert resp.status_code == 400
-    print("  ✓ Empty body → 400")
 
 
 def test_valid_scheduler_request_dry_run():
     """Valid POST in DRY_RUN mode should return 200 with ingestion stats."""
-    from functions.main import ingest
     df = pd.DataFrame(MOCK_SNAPSHOT_DATA)
 
-    with patch("functions.main.get_enriched_snapshot", return_value=(df, df)):
+    with patch("main.get_enriched_snapshot", return_value=(df, df)):
         req = make_flask_request(method="POST", json_body=VALID_SCHEDULER_BODY)
         resp = ingest(req)
 
@@ -152,23 +136,20 @@ def test_valid_scheduler_request_dry_run():
     stats = json.loads(resp.get_data())
 
     assert stats["status"]      == "ok"
-    assert stats["dry_run"]     == True
+    assert stats["dry_run"]     is True
     assert stats["station_count"] == 3
     assert stats["valid_rows"]    == 3
     assert stats["rows_written_to_bq"] == 3
     assert stats["critical_bike_alerts"] == 1   # station 16
     assert stats["critical_dock_alerts"] == 2   # stations 15 and 19
-    print(f"  ✓ Valid DRY_RUN POST → 200, stats: {json.dumps({k: v for k, v in stats.items() if k != 'ingested_at_utc'})}")
 
 
 def test_gbfs_upstream_failure_returns_503():
     """GBFS API failure should return 503 so Scheduler retries."""
-    from functions.main import ingest
-    with patch("functions.main.get_enriched_snapshot", side_effect=ConnectionError("timeout")):
+    with patch("main.get_enriched_snapshot", side_effect=ConnectionError("timeout")):
         req = make_flask_request(method="POST", json_body=VALID_SCHEDULER_BODY)
         resp = ingest(req)
     assert resp.status_code == 503
-    print("  ✓ GBFS upstream failure → 503 (Scheduler will retry)")
 
 
 def test_bq_writer_type_normalization():
@@ -197,7 +178,6 @@ def test_bq_writer_type_normalization():
             f"expected {expected_type.__name__}"
         )
 
-    print(f"  ✓ Type normalization: {len(test_cases)} cases all correct")
 
 
 def test_bq_writer_empty_dataframe():
@@ -205,17 +185,13 @@ def test_bq_writer_empty_dataframe():
     writer = BigQueryWriter.__new__(BigQueryWriter)
     writer._client = MagicMock()
     result = writer.write_snapshot(pd.DataFrame())
-    writer._client.insert_rows_json.assert_not_called()
+    writer._client.load_table_from_dataframe.assert_not_called()
     assert result == 0
-    print("  ✓ Empty DataFrame write → 0 rows, no BQ API call")
 
 
-def test_structured_log_output_is_valid_json(capsys=None):
+def test_structured_log_output_is_valid_json():
     """Log entries must be parseable JSON (Cloud Logging requirement)."""
-    import logging
-    from functions.main import _CloudRunJsonFormatter
-
-    formatter = _CloudRunJsonFormatter()
+    formatter = function_main._CloudRunJsonFormatter()
     record = logging.LogRecord(
         name="ecobici.test", level=logging.INFO,
         pathname="", lineno=0, msg="test message",
@@ -226,23 +202,3 @@ def test_structured_log_output_is_valid_json(capsys=None):
     assert parsed["severity"] == "INFO"
     assert parsed["message"]  == "test message"
     assert "timestamp" in parsed
-    print("  ✓ Structured log formatter outputs valid JSON with severity + timestamp")
-
-
-# =============================================================================
-# Runner
-# =============================================================================
-
-if __name__ == "__main__":
-    print("\nRunning Phase 3 function integration tests...\n")
-
-    test_health_check()
-    test_non_json_content_type_returns_400()
-    test_empty_body_returns_400()
-    test_valid_scheduler_request_dry_run()
-    test_gbfs_upstream_failure_returns_503()
-    test_bq_writer_type_normalization()
-    test_bq_writer_empty_dataframe()
-    test_structured_log_output_is_valid_json()
-
-    print("\nAll Phase 3 tests passed ✓\n")

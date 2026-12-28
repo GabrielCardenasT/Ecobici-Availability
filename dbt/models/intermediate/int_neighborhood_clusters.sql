@@ -8,28 +8,18 @@
 /*
   int_neighborhood_clusters.sql
   ──────────────────────────────
-  Maps every station to one of five CDMX operational zones using lat/lon
-  bounding boxes derived from the actual ECOBICI service area.
+  Assigns every station to a CDMX operational zone and flags whether it is
+  currently a source (draining) or a sink (filling).
 
   Why bounding boxes instead of a seed CSV?
-    The station → neighborhood mapping could be a seeds/neighborhoods.csv file,
-    but that would require re-seeding whenever ECOBICI opens a new station.
-    Coordinate-based assignment is self-updating — any new station automatically
-    falls into the right cluster based on its lat/lon.
+    A CSV needs an update for every new station. With coordinates, a new
+    station inside a known zone is classified automatically.
 
-  Why not PostGIS / ST_Within?
-    BigQuery supports GEOGRAPHY functions (ST_WITHIN, ST_CONTAINS) but they
-    require polygon definitions. For five rectangular zones, BETWEEN clauses
-    are simpler, faster, and don't require geography type casting.
+  Why not ST_WITHIN with real polygons?
+    Official colonia boundaries would be more precise at the edges. For
+    zone-level KPIs, boxes are simpler to read, review and test.
 
-  Bounding box reference (WGS84):
-    Determined from the real station_information feed data:
-    - Roma/Condesa:    lat [19.40–19.43], lon [-99.19–99.16]
-    - Reforma/Polanco: lat [19.42–19.44], lon [-99.22–99.16]
-    - Centro Histórico: lat [19.42–19.44], lon [-99.14–99.12]
-    - Doctores/Narvarte: lat [19.39–19.42], lon [-99.17–99.14]
-    - Tlatelolco/Tepito: lat [19.44–19.46], lon [-99.14–99.12]
-    Stations outside all five boxes → "Otra Zona"
+  The boxes live in macros/neighborhood_cluster.sql.
 
   Output: one row per station per snapshot (same grain as int_station_velocity).
 */
