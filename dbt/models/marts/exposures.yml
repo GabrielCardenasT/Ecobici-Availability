@@ -1,0 +1,19 @@
+version: 2
+
+# Declares what the dashboard reads, so lineage shows which models it needs.
+exposures:
+  - name: ecobici_operations_dashboard
+    label: ECOBICI Real-Time Intelligence
+    type: dashboard
+    maturity: high
+    url: https://datastudio.google.com/reporting/55f90a71-20f4-45bb-8e8f-5312a3e9ecbd
+    description: Operations Overview and Hourly Patterns pages in Looker Studio.
+    owner:
+      name: Gabriel Cárdenas Torres
+    depends_on:
+      - ref('mart_latest_snapshot')
+      - ref('mart_rebalancing_alerts')
+      - ref('mart_pipeline_audit')
+      - ref('mart_system_kpis')
+      - ref('mart_zone_kpis')
+      - ref('vw_zone_availability_by_hour')
