@@ -27,14 +27,30 @@ As of 28 December 2026, after three months in production:
 
 ## The problem
 
-In the morning rush, bikes leave residential zones such as Roma / Condesa and
-pile up in office zones such as Reforma / Polanco. A map of the current state
-is not enough to act on: 30% availability can be normal at 19:00 and a warning
-sign at 11:00. This project answers three questions:
+Bikes move with commuters, so zones empty and fill at different hours. A map
+of the current state is not enough to act on: 15% availability is a normal
+evening in Reforma / Polanco and a serious problem in Juárez / Buenavista.
+This project answers three questions:
 
 1. Which stations should a rebalancing crew visit first?
 2. Is this zone worse than usual for this hour and type of day?
 3. Can I trust the data I am looking at?
+
+## What the data shows
+
+![Typical availability by hour for each zone](docs/hourly-patterns.png)
+
+Averages of the 28 days up to 27 December 2026, weekdays and weekends together:
+
+- **Reforma / Polanco fills in the morning and runs dry in the evening:** 24%
+  at 05:00, 44% at noon, 15% at 19:00.
+- **Juárez / Buenavista does the opposite:** 71% at 05:00, 36% at 13:00, 69%
+  at midnight. Doctores / Narvarte and Anáhuac / Azcapotzalco follow it.
+- **The south barely moves.** Del Valle, Portales and Coyoacán stay between
+  22% and 32% all day. Their shortage is constant, not a rush-hour effect.
+
+The first two are a timing problem: move bikes before the rush. The third looks
+like a supply problem, which rebalancing alone will not fix.
 
 ## Architecture
 
@@ -110,6 +126,8 @@ Where a dbt test could catch the bug again, there is one.
 - Sandbox keeps 60 days of data, so year-over-year comparisons are not possible.
 - Zones are bounding boxes, not official neighborhood limits. Stations near a
   border can fall on the neighboring side.
+- The baseline above includes the December holidays, so a regular month may look
+  different.
 - The feed reports bikes, not trips. A station with equal arrivals and
   departures looks idle.
 
