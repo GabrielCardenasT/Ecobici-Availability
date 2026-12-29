@@ -120,8 +120,6 @@ audit AS (
         -- Coverage: the feed returned fewer than 90% of known stations
         SAFE_DIVIDE(p.stations_observed, e.expected_stations) < 0.90 AS low_coverage_detected,
 
-        FALSE                                                       AS high_staleness_detected,
-
         -- Healthy = we polled AND the feed was complete. Applies at night too:
         -- the pipeline should keep polling while the system is closed.
         -- NULL for the hour in progress: it cannot be judged yet.

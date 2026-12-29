@@ -2,7 +2,7 @@
 gbfs_client.py
 --------------
 Responsible for fetching and merging the two ECOBICI GBFS feeds:
-  - station_status   : live availability (refreshes ~every 5 min)
+  - station_status   : live availability (polled every 15 min in production)
   - station_information : static metadata (name, coords, capacity)
 
 Design principle: each function has a single responsibility.
@@ -125,7 +125,7 @@ def _fetch_station_information(session: requests.Session, url: str) -> pd.DataFr
     """
     Fetches station_information feed. This endpoint is mostly static
     (stations rarely open/close), so we cache it in the caller to avoid
-    a redundant HTTP round-trip on every 5-min poll.
+    a redundant HTTP round-trip on every poll.
     """
     response = session.get(url, timeout=10)
     response.raise_for_status()

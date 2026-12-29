@@ -50,7 +50,7 @@ vars:
 #   Materializing them as tables would double storage without adding value.
 #
 # Intermediate: tables — these do expensive window functions.
-#   Running LAG() over 26,000 rows per day as a view would re-execute the
+#   Running LAG() over ~65,000 rows per day as a view would re-execute the
 #   full scan on every downstream query. One table write amortizes the cost.
 #
 # Marts: tables (full rebuild each run).

@@ -8,7 +8,7 @@
         },
         cluster_by       = ['neighborhood_cluster'],
         on_schema_change = 'append_new_columns',
-        description      = 'One row per neighborhood cluster per 5-min snapshot. Aggregates station-level metrics into cluster health scores and flow direction. Primary input for Looker Studio / operations dashboard tiles.'
+        description      = 'One row per neighborhood cluster per 15-min snapshot. Aggregates station-level metrics into cluster health scores and flow direction. Primary input for Looker Studio / operations dashboard tiles.'
     )
 }}
 

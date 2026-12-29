@@ -160,8 +160,8 @@ final AS (
 
         -- ── Velocity severity classification ──────────────────────────────────
         -- Operationalizes the velocity into discrete alert levels.
-        -- Thresholds derived from: at ~500 stations avg capacity ~20 bikes,
-        -- -0.5 bikes/min means empty in 10 min — that's critical.
+        -- Thresholds are a design choice, not an ECOBICI rule. Reference point:
+        -- at -0.5 bikes/min a station with 5 bikes left is empty in 10 min.
         CASE
             WHEN depletion_velocity_per_min IS NULL         THEN 'unknown'
             WHEN depletion_velocity_per_min <= -0.5         THEN 'critical_drain'
