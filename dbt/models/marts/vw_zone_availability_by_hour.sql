@@ -1,7 +1,7 @@
 {{
     config(
         materialized = 'view',
-        description  = 'Typical availability per zone and hour of day. Feeds the Hourly Patterns page of the dashboard.'
+        description  = 'Typical availability per zone and hour of day. Feeds the "Patrones por hora" page of the dashboard.'
     )
 }}
 

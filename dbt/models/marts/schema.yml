@@ -169,7 +169,7 @@ models:
         tests: [not_null]
 
   - name: vw_zone_availability_by_hour
-    description: Typical availability per zone and hour of day (all day types together). Feeds the Hourly Patterns page.
+    description: Typical availability per zone and hour of day (all day types together). Feeds the "Patrones por hora" page.
     tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
