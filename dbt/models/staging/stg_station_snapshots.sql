@@ -1,7 +1,7 @@
 {{
     config(
         materialized = 'view',
-        description  = 'Cleaned and lightly enriched view over the raw GBFS snapshot table. One row per station per 5-min poll. This is the only model that references the raw source directly.'
+        description  = 'Cleaned and lightly enriched view over the raw GBFS snapshot table. One row per station per 15-min poll. Only mart_pipeline_audit and mart_hourly_baseline also read the raw source, because they need rows or history that staging filters out.'
     )
 }}
 
