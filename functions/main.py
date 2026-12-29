@@ -1,7 +1,7 @@
 """
 main.py — Cloud Run Function entrypoint
 ----------------------------------------
-HTTP trigger consumed by Cloud Scheduler every 5 minutes.
+HTTP trigger consumed by Cloud Scheduler every 15 minutes.
 
 Request contract (set in Terraform Scheduler module):
   Method  : POST

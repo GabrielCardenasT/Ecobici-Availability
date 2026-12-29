@@ -1,5 +1,8 @@
 """Enrichment and data contract, tested on rows captured from the real feed."""
 
+import json
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
@@ -68,6 +71,11 @@ def test_station_without_slots_is_null_and_still_valid(snapshot):
 
 def test_columns_match_the_bigquery_schema(snapshot):
     assert list(snapshot.columns) == [c["name"] for c in BIGQUERY_SCHEMA]
+
+
+def test_terraform_table_matches_the_python_schema():
+    path = Path(__file__).parents[1] / "infrastructure/modules/bigquery/station_snapshots.json"
+    assert json.loads(path.read_text()) == BIGQUERY_SCHEMA
 
 
 def test_bad_row_is_rejected_and_dtypes_survive(snapshot):
