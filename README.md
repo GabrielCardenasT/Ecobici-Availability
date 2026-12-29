@@ -72,8 +72,8 @@ flowchart LR
 | Orchestration | GitHub Actions, triggered every 15 min by cron-job.org with an hourly fallback |
 | Warehouse | BigQuery Sandbox |
 | Transformation | dbt Core 1.12 |
-| CI | ruff, pytest and dbt parse on every pull request |
-| Infrastructure as code | Terraform (written, not deployed: Sandbox has no billing) |
+| CI | ruff, pytest, dbt parse and Terraform checks on every pull request |
+| Infrastructure as code | Terraform, tested in CI against a mocked provider, never deployed (Sandbox has no billing) |
 | Dashboard | Looker Studio |
 
 ## Design decisions
@@ -156,7 +156,7 @@ dbt/               Models, tests and macros
 tests/             Python unit tests
 .github/workflows/ Ingestion (every 15 min) and CI
 functions/         Cloud Run version of the ingestion (not deployed)
-infrastructure/    Terraform for that version (not deployed)
+infrastructure/    Terraform for that version (tested, not deployed)
 ```
 
 ## Data source

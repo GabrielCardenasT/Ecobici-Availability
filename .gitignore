@@ -9,6 +9,7 @@ infrastructure/.terraform/
 infrastructure/terraform.tfstate
 infrastructure/terraform.tfstate.backup
 infrastructure/terraform.tfvars
+infrastructure/tfplan
 dbt/target/
 dbt/dbt_packages/
 dbt/logs/

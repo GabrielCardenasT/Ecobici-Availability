@@ -35,3 +35,14 @@ jobs:
       - run: pip install -r requirements-dbt.txt
       - run: dbt deps && dbt parse --target ci --profiles-dir .
         working-directory: dbt
+
+  # Format, validation and an apply against a mocked provider. No credentials.
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '~1.9'
+          terraform_wrapper: false
+      - run: make tf-check
