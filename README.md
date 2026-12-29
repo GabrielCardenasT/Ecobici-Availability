@@ -12,7 +12,10 @@ for the hour. It runs on free tiers only.
 
 **[Open the live dashboard →](https://datastudio.google.com/reporting/55f90a71-20f4-45bb-8e8f-5312a3e9ecbd)**
 
-![Dashboard: KPIs with 24h change, station map, status by zone and availability against its 28-day baseline](docs/dashboard.png)
+The dashboard is in Spanish because the people who run and ride ECOBICI are in
+Mexico City. Each chart title is the question it answers.
+
+![Dashboard in Spanish: KPIs with 24h change, station map, status by zone, availability against its 28-day baseline, and the stations to visit first with the number of bikes to bring or remove](docs/dashboard.png)
 
 ## In numbers
 
@@ -28,7 +31,7 @@ As of 28 December 2026, after three months in production:
 ## The problem
 
 Bikes move with commuters, so zones empty and fill at different hours. A map
-of the current state is not enough to act on: 15% availability is a normal
+of the current state is not enough to act on: 16% availability is a normal
 evening in Reforma / Polanco and a serious problem in Juárez / Buenavista.
 This project answers three questions:
 
@@ -40,11 +43,11 @@ This project answers three questions:
 
 ![Typical availability by hour for each zone](docs/hourly-patterns.png)
 
-Averages of the 28 days up to 27 December 2026, weekdays and weekends together:
+Averages of the 28 days up to 29 December 2026, weekdays and weekends together:
 
-- **Reforma / Polanco fills in the morning and runs dry in the evening:** 24%
-  at 05:00, 44% at noon, 15% at 19:00.
-- **Juárez / Buenavista does the opposite:** 71% at 05:00, 36% at 13:00, 69%
+- **Reforma / Polanco fills in the morning and runs dry in the evening:** 25%
+  at 05:00, 44% at noon, 16% at 19:00.
+- **Juárez / Buenavista does the opposite:** 70% at 05:00, 36% at 13:00, 68%
   at midnight. Doctores / Narvarte and Anáhuac / Azcapotzalco follow it.
 - **The south barely moves.** Del Valle, Portales and Coyoacán stay between
   22% and 32% all day. Their shortage is constant, not a rush-hour effect.
@@ -60,7 +63,7 @@ flowchart LR
     B --> C{Pydantic<br/>data contract}
     C -- valid --> D[(BigQuery raw<br/>partitioned by day)]
     C -- over 5% invalid --> X[Run fails<br/>nothing is written]
-    D --> E[dbt: 11 models, 60 tests<br/>staging → intermediate → marts]
+    D --> E[dbt: 11 models, 62 tests<br/>staging → intermediate → marts]
     E --> F[Looker Studio]
     G[GitHub Actions<br/>every 15 min] -.-> B
     G -.-> E
@@ -88,6 +91,8 @@ flowchart LR
   one fails, the models that depend on it keep their last good version.
 - **A baseline instead of an average.** `mart_hourly_baseline` learns what is
   typical per zone, weekday or weekend, and hour from 28 days of history.
+- **Alerts say what to do.** Each one comes with an action, such as "Llevar 28
+  bicis" (bring 28 bikes): the number that leaves the station half full.
 - **Depletion velocity.** `LAG()` per station gives bikes per minute. Gaps
   longer than 30 minutes return NULL, so an outage does not look like a drain.
 
@@ -112,7 +117,7 @@ Where a dbt test could catch the bug again, there is one.
 | `stg_station_snapshots` | Clean, filtered raw snapshots |
 | `int_station_velocity` | Bikes per minute gained or lost by each station |
 | `int_neighborhood_clusters` | Station → CDMX zone |
-| `mart_rebalancing_alerts` | Active alerts ranked by dispatch priority |
+| `mart_rebalancing_alerts` | Active alerts ranked by dispatch priority, each with a suggested action |
 | `mart_latest_snapshot` | Current state of every station |
 | `mart_system_kpis` | System KPIs per snapshot, with 24h change and baseline |
 | `mart_zone_kpis` | The same KPIs per zone |
