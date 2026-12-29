@@ -42,11 +42,11 @@ with_alert_status AS (
             ELSE 4
         END AS alert_rank,
 
-        -- English label for dashboards (same rules as estado_estacion).
+        -- Dashboard label, in Spanish for its users in Mexico City.
         CASE
-            WHEN availability_pct = 0      THEN 'Empty'
-            WHEN availability_pct < 0.10   THEN 'Critical (<10% bikes)'
-            WHEN dock_pct < 0.10           THEN 'Full (<10% docks)'
+            WHEN availability_pct = 0      THEN 'Sin bicis'
+            WHEN availability_pct < 0.10   THEN 'Pocas bicis'
+            WHEN dock_pct < 0.10           THEN 'Casi llena'
             ELSE 'Normal'
         END AS station_status
 

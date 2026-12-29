@@ -305,18 +305,33 @@ final AS (
             )
         ) AS alert_id,
 
-        -- Human-readable label for dashboards. alert_type stays the stable
-        -- machine key (tests, filters); BI tools display alert_label.
+        -- What people read on the dashboard, in Spanish because its users are
+        -- in Mexico City. alert_type stays the stable key for tests and filters.
         CASE alert_type
-            WHEN 'BIKE_SHORTAGE'  THEN 'Bike shortage'
-            WHEN 'DOCK_OVERFLOW'  THEN 'Dock overflow'
-            WHEN 'CRITICAL_DRAIN' THEN 'Critical drain'
-            WHEN 'IMMINENT_EMPTY' THEN 'Imminent empty'
+            WHEN 'BIKE_SHORTAGE'  THEN 'Faltan bicis'
+            WHEN 'DOCK_OVERFLOW'  THEN 'Faltan lugares'
+            WHEN 'CRITICAL_DRAIN' THEN 'Se vacía rápido'
+            WHEN 'IMMINENT_EMPTY' THEN 'Por vaciarse'
         END AS alert_label,
+
+        -- What a crew would do: bring the station back to target_fill_pct.
+        CASE
+            WHEN alert_type = 'DOCK_OVERFLOW'
+                THEN CONCAT('Retirar ', CAST(num_bikes_available - target_bikes AS STRING), ' bicis')
+            WHEN num_bikes_available < target_bikes
+                THEN CONCAT('Llevar ', CAST(target_bikes - num_bikes_available AS STRING), ' bicis')
+            -- Losing bikes fast, but still more than half full.
+            ELSE 'Vigilar'
+        END AS suggested_action,
 
         *
 
-    FROM unioned
+    FROM (
+        SELECT
+            *,
+            CAST(ROUND(total_operational_capacity * {{ var('target_fill_pct') }}) AS INT64) AS target_bikes
+        FROM unioned
+    )
 
 )
 

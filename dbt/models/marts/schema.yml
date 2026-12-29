@@ -17,12 +17,15 @@ models:
               arguments:
                 values: ['critical','high','medium']
       - name: alert_label
-        description: Display label for alert_type (e.g. 'Bike shortage').
+        description: Dashboard label for alert_type, in Spanish (e.g. 'Faltan bicis').
         tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ['Bike shortage','Dock overflow','Critical drain','Imminent empty']
+                values: ['Faltan bicis','Faltan lugares','Se vacía rápido','Por vaciarse']
+      - name: suggested_action
+        description: Bikes to bring or remove to leave the station at target_fill_pct (e.g. 'Llevar 17 bicis').
+        tests: [not_null]
       - name: dispatch_priority_score
         description: Urgency in [0, 1]; higher = dispatch sooner. Empty stations score 1.0.
         tests:
@@ -110,12 +113,12 @@ models:
       - name: station_id
         tests: [not_null, unique]
       - name: station_status
-        description: English status label for dashboards (Empty / Critical / Full / Normal).
+        description: Dashboard status, in Spanish. Pocas bicis = under 10% bikes; Casi llena = under 10% free docks.
         tests:
           - not_null
           - accepted_values:
               arguments:
-                values: ['Empty','Critical (<10% bikes)','Full (<10% docks)','Normal']
+                values: ['Sin bicis','Pocas bicis','Casi llena','Normal']
 
   - name: mart_hourly_baseline
     description: Typical availability per zone x day type x hour, learned from the last baseline_days of raw history (today excluded).
