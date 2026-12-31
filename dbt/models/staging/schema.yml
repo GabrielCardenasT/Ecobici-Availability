@@ -1,4 +1,4 @@
-﻿version: 2
+version: 2
 
 sources:
   - name: ecobici_raw
@@ -13,6 +13,8 @@ sources:
           freshness:
             warn_after:  { count: 30,  period: minute }
             error_after: { count: 60,  period: minute }
+      - name: forecast_log
+        description: Every live forecast, saved when it was made by forecasting/log_forecast.py.
 
 models:
   - name: stg_station_snapshots

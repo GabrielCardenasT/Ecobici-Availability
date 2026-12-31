@@ -58,11 +58,19 @@ jobs:
 
       # build = run + test in dependency order: if a model fails its tests,
       # everything downstream is skipped and keeps the last good data.
+      # Models tagged daily belong to train.yml.
       - name: Build and test dbt models
         working-directory: dbt
         run: |
           dbt deps
-          dbt build --target ci --profiles-dir .
+          dbt build --exclude tag:daily --target ci --profiles-dir .
+
+      # Kept for mart_forecast_accuracy, which checks it against reality.
+      - name: Save the forecast
+        run: python -m forecasting.log_forecast
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          BQ_DATASET_ID: ${{ secrets.BQ_DATASET_ID }}
 
       - name: Clean up credentials
         if: always()

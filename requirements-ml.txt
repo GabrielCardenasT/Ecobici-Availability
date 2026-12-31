@@ -1,0 +1,5 @@
+# Daily training job (forecasting/train.py). The 15-minute job does not need it.
+-r requirements.txt
+scikit-learn~=1.7.0
+google-cloud-bigquery-storage~=2.27
+db-dtypes~=1.3

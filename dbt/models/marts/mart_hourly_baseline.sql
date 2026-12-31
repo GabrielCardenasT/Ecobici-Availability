@@ -1,6 +1,7 @@
 {{
     config(
         materialized = 'table',
+        tags         = ['daily'],
         description  = 'Typical (baseline) availability per zone, day type and hour of day, learned from the last baseline_days of raw history.'
     )
 }}
@@ -23,7 +24,9 @@
     windows. A baseline needs weeks of history, so this model applies the
     same filters as staging (installed + renting, service hours) directly
     on raw over baseline_days. Today is excluded so the live values are
-    never part of their own benchmark.
+    never part of their own benchmark. That also means it only changes once a
+    day, so the daily job builds it: every 15 minutes it cost about 230 GB of
+    scans a month for the same answer.
 
   Method: availability is capacity-weighted per snapshot
   (SUM bikes / SUM capacity), then summarised across snapshots with the
