@@ -1,0 +1,34 @@
+version: 2
+
+sources:
+  - name: ecobici_ml
+    description: Written by forecasting/train.py once a day.
+    database: "ecobici-availability"
+    schema: ecobici_dev_marts_marts
+    tables:
+      - name: ml_forecast_coefficients
+        description: One row per feature, plus the intercept. Replaced only when the new model passes its checks.
+
+models:
+  - name: ml_readings
+    description: Every reading of the last weeks and what happened in the following hour.
+  - name: ml_station_hour_history
+    description: Run-out history per station, hour and day type.
+  - name: ml_bikes_hour_history
+    description: Run-out history per bikes left, hour and day type.
+    columns:
+      - name: bucket_rate
+        tests:
+          - dbt_utils.accepted_range:
+              arguments: { min_value: 0, max_value: 1, inclusive: false }
+  - name: ml_training_examples
+    description: Features and outcome used to train and measure the model.
+  # Checked by tests/assert_forecast_is_valid.sql, in one query instead of five
+  # because this runs every 15 minutes.
+  - name: mart_empty_forecast
+    description: Probability that each station with bikes runs out in the next 60 minutes. Feeds the forecast table of the dashboard.
+  - name: mart_forecast_accuracy
+    description: Daily score of the live forecast.
+    columns:
+      - name: service_date
+        tests: [not_null, unique]

@@ -7,8 +7,9 @@
 ![dbt](https://img.shields.io/badge/dbt-1.12-red)
 
 Tracks the 677 stations of Mexico City's public bikeshare every 15 minutes and
-shows which ones need bikes, which ones need docks, and whether that is normal
-for the hour. It runs on free tiers only.
+shows which ones need bikes, which ones need docks, whether that is normal for
+the hour, and which ones will run out in the next hour. It runs on free tiers
+only.
 
 **[Open the live dashboard →](https://datastudio.google.com/reporting/55f90a71-20f4-45bb-8e8f-5312a3e9ecbd)**
 
@@ -33,11 +34,12 @@ As of 28 December 2026, after three months in production:
 Bikes move with commuters, so zones empty and fill at different hours. A map
 of the current state is not enough to act on: 16% availability is a normal
 evening in Reforma / Polanco and a serious problem in Juárez / Buenavista.
-This project answers three questions:
+This project answers four questions:
 
 1. Which stations should a rebalancing crew visit first?
 2. Is this zone worse than usual for this hour and type of day?
-3. Can I trust the data I am looking at?
+3. Which stations have bikes now and will not in an hour?
+4. Can I trust the data I am looking at?
 
 ## What the data shows
 
@@ -55,6 +57,39 @@ Averages of the 28 days up to 29 December 2026, weekdays and weekends together:
 The first two are a timing problem: move bikes before the rush. The third looks
 like a supply problem, which rebalancing alone will not fix.
 
+## Forecast: which stations will run out in the next hour
+
+Every 15 minutes, each station with bikes gets a probability of reaching zero
+within 60 minutes. Tested on 3–30 December 2026, four weeks the model had not
+seen (1.29 million readings):
+
+| | Warnings that came true | Run-outs detected |
+|---|---|---|
+| Current pace: minutes left if the last 15 minutes continue | 40% | 18% |
+| **Forecast, warning at 40% probability or more** | **53%** | **45%** |
+
+It is a logistic regression with 14 features: bikes left, recent movement, what
+usually happens at that station and hour, and how busy the system is today
+compared with a normal day.
+
+- **Why the pace rule fails:** three bikes leaving in 15 minutes often says
+  little about the next 45. The hour and the station say more.
+- **Why not a bigger model:** gradient boosting reached 53% and 48% on the same
+  test. That did not justify a Python model server. A logistic regression is 15
+  numbers, so dbt computes the forecast in plain SQL.
+- **Why "how busy is today" matters:** without it, the model kept expecting
+  normal working days during the holidays and overstated the risk.
+- **Training and scoring share the same SQL** (`macros/empty_forecast.sql`), so
+  a feature cannot mean two different things.
+- **A worse model cannot go live.** It retrains daily, and is published only if
+  it beats a simple rule and its probabilities match reality on the last seven
+  days. If not, the previous one stays.
+- **It is graded on what it said at the time.** Each forecast is saved, and
+  `mart_forecast_accuracy` compares it with what happened.
+
+About half of the warnings do not come true. Use the forecast to rank visits, not
+as a certainty.
+
 ## Architecture
 
 ```mermaid
@@ -63,10 +98,13 @@ flowchart LR
     B --> C{Pydantic<br/>data contract}
     C -- valid --> D[(BigQuery raw<br/>partitioned by day)]
     C -- over 5% invalid --> X[Run fails<br/>nothing is written]
-    D --> E[dbt: 11 models, 62 tests<br/>staging → intermediate → marts]
+    D --> E[dbt: 17 models, 66 tests<br/>staging → intermediate → marts]
     E --> F[Looker Studio]
+    E -- history --> T[scikit-learn<br/>trains once a day]
+    T -- coefficients --> E
     G[GitHub Actions<br/>every 15 min] -.-> B
     G -.-> E
+    G2[GitHub Actions<br/>daily, 03:20] -.-> T
 ```
 
 | Layer | Technology |
@@ -75,6 +113,7 @@ flowchart LR
 | Orchestration | GitHub Actions, triggered every 15 min by cron-job.org with an hourly fallback |
 | Warehouse | BigQuery Sandbox |
 | Transformation | dbt Core 1.12 |
+| Forecast | scikit-learn for daily training, SQL for scoring |
 | CI | ruff, pytest, dbt parse and Terraform checks on every pull request |
 | Infrastructure as code | Terraform, tested in CI against a mocked provider, never deployed (Sandbox has no billing) |
 | Dashboard | Looker Studio |
@@ -93,6 +132,11 @@ flowchart LR
   typical per zone, weekday or weekend, and hour from 28 days of history.
 - **Alerts say what to do.** Each one comes with an action, such as "Llevar 28
   bicis" (bring 28 bikes): the number that leaves the station half full.
+- **Daily work runs daily.** The hourly baseline only changes once a day, but
+  it was rebuilt every 15 minutes and scanned about 230 GB a month. It now runs
+  in the training job.
+- **Training data is a view.** Sandbox has 10 GB of storage, and those rows are
+  read once a day.
 - **Depletion velocity.** `LAG()` per station gives bikes per minute. Gaps
   longer than 30 minutes return NULL, so an outage does not look like a drain.
 
@@ -125,6 +169,11 @@ Where a dbt test could catch the bug again, there is one.
 | `mart_hourly_baseline` | Typical availability per zone, day type and hour |
 | `vw_zone_availability_by_hour` | Hourly pattern of each zone |
 | `mart_pipeline_audit` | Hourly ingestion health |
+| `mart_empty_forecast` | Probability of running out in the next hour, per station |
+| `mart_forecast_accuracy` | Daily score of the live forecast |
+| `ml_readings` | Past readings and what happened in the next hour |
+| `ml_station_hour_history`, `ml_bikes_hour_history` | Past run-out rates used by the forecast |
+| `ml_training_examples` | Features and outcomes, with the last days held out |
 
 ## Known limitations
 
@@ -136,8 +185,11 @@ Where a dbt test could catch the bug again, there is one.
 - The feed reports bikes, not trips. A station with equal arrivals and
   departures looks idle.
 
-**Next:** predict which stations will be empty in the next hour, using the
-baseline as the benchmark to beat.
+- The forecast treats holidays as normal days of the week, and has only seen
+  November and December.
+
+**Next:** use the forecast to replace the "Por vaciarse" alert, which still
+follows the current pace.
 
 ## Run it locally
 
@@ -150,16 +202,24 @@ pip install -r requirements-dev.txt
 
 python -m ingestion.extract --no-save   # live snapshot, no credentials needed
 pytest                                  # unit tests
+
+# With access to the BigQuery project: train without publishing
+python -m forecasting.train --evaluate-only
 ```
+
+The four-week test above uses `--vars '{forecast_history_days: 56,
+forecast_holdout_days: 28}'` when building `ml_readings` and
+`ml_training_examples`.
 
 ## Project structure
 
 ```
 ingest_to_bq.py    Production entrypoint: fetch → validate → load
 ingestion/         API client, schema and data contract
+forecasting/       Daily training and the log of live forecasts
 dbt/               Models, tests and macros
 tests/             Python unit tests
-.github/workflows/ Ingestion (every 15 min) and CI
+.github/workflows/ Ingestion (every 15 min), training (daily) and CI
 functions/         Cloud Run version of the ingestion (not deployed)
 infrastructure/    Terraform for that version (tested, not deployed)
 ```
