@@ -3,6 +3,7 @@
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import numpy as np
 import pandas as pd
@@ -68,3 +69,16 @@ def test_the_last_forecast_of_the_day_is_saved_once():
 def test_dbt_and_python_use_the_same_alert_threshold():
     project = (Path(__file__).parents[1] / "dbt" / "dbt_project.yml").read_text(encoding="utf-8")
     assert float(re.search(r"forecast_alert_probability: ([\d.]+)", project)[1]) == train.ALERT_PROBABILITY
+
+
+def test_publishing_recreates_the_table():
+    """Truncating keeps the creation date, and Sandbox deletes tables by age."""
+    client = MagicMock()
+    train.publish(client, "p.d.t", {"intercept": -1.5, "f_a": 0.25}, datetime(2027, 1, 1, tzinfo=timezone.utc))
+
+    sql = client.query.call_args.args[0]
+    params = {p.name: p for p in client.query.call_args.kwargs["job_config"].query_parameters}
+    assert "CREATE OR REPLACE TABLE `p.d.t`" in sql
+    assert params["features"].values == ["intercept", "f_a"]
+    assert params["coefficients"].values == [-1.5, 0.25]
+    client.load_table_from_dataframe.assert_not_called()

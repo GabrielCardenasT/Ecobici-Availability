@@ -163,6 +163,7 @@ Where a dbt test could catch the bug again, there is one.
 | One empty station raised 2–3 alerts | Drain rules fired at 0 bikes | Those alerts require at least 1 bike |
 | Half of the stations in "Other zone" | Five zones did not cover the system's expansion | Ten zones cover all 677 stations; a test warns if coverage drops |
 | A dashboard page stopped working | Its view was created by hand and Sandbox deletes objects after 60 days | The view is now a dbt model, recreated on every run |
+| The forecast was set to stop on 1 March (caught before it happened) | Overwriting a table keeps its creation date, so Sandbox still deletes it on day 60 | Training recreates the coefficients table every day |
 
 ## dbt models
 

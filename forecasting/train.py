@@ -102,6 +102,28 @@ def write_summary(metrics: dict[str, float]) -> None:
             f.write("\n".join(lines) + "\n")
 
 
+def publish(client, table: str, coefficients: dict[str, float], trained_at: datetime) -> None:
+    """Replaces the coefficients the live forecast reads, in one atomic step.
+
+    CREATE OR REPLACE and not a WRITE_TRUNCATE load: Sandbox deletes a table 60
+    days after its creation, and truncating keeps the old creation date. The
+    table would disappear on day 60 even if it was rewritten that morning.
+    """
+    client.query(
+        f"""
+        CREATE OR REPLACE TABLE `{table}` AS
+        SELECT feature, coefficient, @trained_at AS trained_at
+        FROM UNNEST(@features) AS feature WITH OFFSET i
+        JOIN UNNEST(@coefficients) AS coefficient WITH OFFSET i USING (i)
+        """,
+        job_config=bigquery.QueryJobConfig(query_parameters=[
+            bigquery.ScalarQueryParameter("trained_at", "TIMESTAMP", trained_at),
+            bigquery.ArrayQueryParameter("features", "STRING", list(coefficients)),
+            bigquery.ArrayQueryParameter("coefficients", "FLOAT64", list(coefficients.values())),
+        ]),
+    ).result()
+
+
 def main(evaluate_only: bool = False) -> None:
     client = bigquery.Client(project=os.environ["GCP_PROJECT_ID"])
     prefix = f"{client.project}.{DATASET}"
@@ -120,12 +142,7 @@ def main(evaluate_only: bool = False) -> None:
     # Measured on the holdout, published with every day we have.
     trained_at = datetime.now(timezone.utc)
     coefficients = to_coefficients(fit(examples, features), features)
-    rows = pd.DataFrame({"feature": coefficients.keys(), "coefficient": coefficients.values()})
-    rows["trained_at"] = trained_at
-    client.load_table_from_dataframe(
-        rows, f"{prefix}.ml_forecast_coefficients",
-        job_config=bigquery.LoadJobConfig(write_disposition="WRITE_TRUNCATE"),
-    ).result()
+    publish(client, f"{prefix}.ml_forecast_coefficients", coefficients, trained_at)
 
     # History of every training. Partitioned because Sandbox deletes plain
     # tables 60 days after creation, but only the old partitions of these.
@@ -137,7 +154,7 @@ def main(evaluate_only: bool = False) -> None:
             time_partitioning=bigquery.TimePartitioning(field="trained_at"),
         ),
     ).result()
-    logger.info("Published %d coefficients.", len(rows))
+    logger.info("Published %d coefficients.", len(coefficients))
 
 
 if __name__ == "__main__":

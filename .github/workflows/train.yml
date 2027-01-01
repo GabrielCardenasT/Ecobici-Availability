@@ -43,8 +43,14 @@ jobs:
         env:
           GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
 
-      - name: Diag
-        run: python tmpdiag/diag.py
+      - name: Build and test the daily models
+        working-directory: dbt
+        run: |
+          dbt deps
+          dbt build --select tag:daily --target ci --profiles-dir .
+
+      - name: Train, measure and publish the forecast
+        run: python -m forecasting.train
         env:
           GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
 
