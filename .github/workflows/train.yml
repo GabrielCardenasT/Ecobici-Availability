@@ -1,7 +1,8 @@
 name: ECOBICI Forecast Training
 
-# Once a day while the system is closed (03:20 in Mexico City): rebuilds the
-# tables that only change daily, then retrains the run-out forecast.
+# Once a day: rebuilds the tables that only change daily, then retrains the
+# run-out forecast. Scheduled for 03:20 in Mexico City, but GitHub can start it
+# hours later. That is fine: it only uses days that are already over.
 on:
   workflow_dispatch:
   schedule:

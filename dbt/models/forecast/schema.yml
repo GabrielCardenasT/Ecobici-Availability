@@ -26,7 +26,7 @@ models:
   # Checked by tests/assert_forecast_is_valid.sql, in one query instead of five
   # because this runs every 15 minutes.
   - name: mart_empty_forecast
-    description: Probability that each station with bikes runs out in the next 60 minutes. Feeds the forecast table of the dashboard.
+    description: Probability that each station with bikes runs out in the next 60 minutes. Feeds the "Próxima hora" page and the "Por vaciarse" alert.
   - name: mart_forecast_accuracy
     description: Daily score of the live forecast.
     columns:

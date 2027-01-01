@@ -22,8 +22,11 @@
     2. DOCK_OVERFLOW  : dock_pct < 10% (station running out of docks)
     3. CRITICAL_DRAIN : depletion_velocity <= -0.5 (losing ≥1 bike / 2 min)
                         and at least 1 bike left (empty = BIKE_SHORTAGE)
-    4. IMMINENT_EMPTY : est_minutes_to_empty <= 15 (< 15 min at current rate)
-                        and at least 1 bike left (empty = BIKE_SHORTAGE)
+    4. IMMINENT_EMPTY : mart_empty_forecast gives it a 40% chance or more of
+                        running out within an hour. Until January 2027 this
+                        was "15 minutes left at the current pace", which was
+                        right less often and missed most run-outs.
+                        No forecast is made from 23:30 to closing time.
 
   A single snapshot can generate multiple alert rows (e.g. a station that
   is both at < 10% bikes AND draining at -0.6 bikes/min gets two rows).
@@ -225,51 +228,44 @@ critical_drain_alerts AS (
 imminent_empty_alerts AS (
 
     SELECT
-        station_id,
-        short_name,
-        name,
-        lat,
-        lon,
-        neighborhood_cluster,
-        num_bikes_available,
-        num_docks_available,
-        total_operational_capacity,
-        availability_pct,
-        dock_pct,
-        depletion_velocity_per_min,
-        dock_fill_velocity_per_min,
-        est_minutes_to_empty,
-        velocity_status,
-        station_role,
-        time_period,
-        hour_of_day,
-        snapshot_date,
-        ingested_at_utc,
-        ingested_at_cdmx,
+        c.station_id,
+        c.short_name,
+        c.name,
+        c.lat,
+        c.lon,
+        c.neighborhood_cluster,
+        c.num_bikes_available,
+        c.num_docks_available,
+        c.total_operational_capacity,
+        c.availability_pct,
+        c.dock_pct,
+        c.depletion_velocity_per_min,
+        c.dock_fill_velocity_per_min,
+        c.est_minutes_to_empty,
+        c.velocity_status,
+        c.station_role,
+        c.time_period,
+        c.hour_of_day,
+        c.snapshot_date,
+        c.ingested_at_utc,
+        c.ingested_at_cdmx,
 
         'IMMINENT_EMPTY' AS alert_type,
-        'Station will run out of bikes within 15 minutes at current rate'
+        'Likely to run out of bikes within the next hour'
             AS alert_description,
 
-        CASE
-            WHEN est_minutes_to_empty <= 5 THEN 'critical'
-            WHEN est_minutes_to_empty <= 10 THEN 'high'
-            ELSE 'medium'
-        END AS alert_severity,
+        -- Never 'critical': the station still has bikes.
+        IF(f.probability_empty >= 0.6, 'high', 'medium') AS alert_severity,
 
-        -- Priority: stations emptying soonest get dispatched first
-        ROUND(
-            SAFE_DIVIDE(15.0 - est_minutes_to_empty, 15.0),
-            4
-        ) AS dispatch_priority_score
+        -- Priority: the most likely to run out go first
+        f.probability_empty AS dispatch_priority_score
 
-    FROM clustered
-    WHERE est_minutes_to_empty IS NOT NULL
-      AND est_minutes_to_empty <= 15
-      -- "About to empty" only makes sense while bikes remain. An already-empty
-      -- station is covered by BIKE_SHORTAGE; without this guard it raised a
-      -- second, duplicate alert (est_minutes_to_empty = 0).
-      AND num_bikes_available > 0
+    FROM clustered c
+    INNER JOIN {{ ref('mart_empty_forecast') }} f
+        ON  f.station_id      = c.station_id
+        -- Same poll only, so last night's forecast never raises an alert.
+        AND f.forecast_at_utc = c.ingested_at_utc
+    WHERE f.is_forecast_alert
 
 ),
 

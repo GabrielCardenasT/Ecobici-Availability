@@ -68,6 +68,14 @@ seen (1.29 million readings):
 | Current pace: minutes left if the last 15 minutes continue | 40% | 18% |
 | **Forecast, warning at 40% probability or more** | **53%** | **45%** |
 
+Live results are lower so far. On 31 December, its first full day, 38% of 993
+warnings came true and 22% of run-outs were detected. In the week up to that
+day the test gave 45% and 26%, against 31% and 17% for the pace rule. It still
+beats the rule, but holidays are harder to predict. The dashboard shows the live
+score next to the forecast.
+
+![Dashboard page "Próxima hora": expected run-outs, live accuracy, station map by risk, expected run-outs per zone, and the stations to visit before they run out](docs/next-hour.png)
+
 It is a logistic regression with 14 features: bikes left, recent movement, what
 usually happens at that station and hour, and how busy the system is today
 compared with a normal day.
@@ -87,8 +95,8 @@ compared with a normal day.
 - **It is graded on what it said at the time.** Each forecast is saved, and
   `mart_forecast_accuracy` compares it with what happened.
 
-About half of the warnings do not come true. Use the forecast to rank visits, not
-as a certainty.
+More than half of the live warnings do not come true. Use the forecast to rank
+visits, not as a certainty.
 
 ## Architecture
 
@@ -104,7 +112,7 @@ flowchart LR
     T -- coefficients --> E
     G[GitHub Actions<br/>every 15 min] -.-> B
     G -.-> E
-    G2[GitHub Actions<br/>daily, 03:20] -.-> T
+    G2[GitHub Actions<br/>once a day] -.-> T
 ```
 
 | Layer | Technology |
@@ -132,6 +140,8 @@ flowchart LR
   typical per zone, weekday or weekend, and hour from 28 days of history.
 - **Alerts say what to do.** Each one comes with an action, such as "Llevar 28
   bicis" (bring 28 bikes): the number that leaves the station half full.
+- **One definition of "about to run out".** The "Por vaciarse" alert used the
+  current pace. It now uses the forecast, so both dashboard pages agree.
 - **Daily work runs daily.** The hourly baseline only changes once a day, but
   it was rebuilt every 15 minutes and scanned about 230 GB a month. It now runs
   in the training job.
@@ -170,7 +180,7 @@ Where a dbt test could catch the bug again, there is one.
 | `vw_zone_availability_by_hour` | Hourly pattern of each zone |
 | `mart_pipeline_audit` | Hourly ingestion health |
 | `mart_empty_forecast` | Probability of running out in the next hour, per station |
-| `mart_forecast_accuracy` | Daily score of the live forecast |
+| `mart_forecast_accuracy` | Daily score of the live forecast, shown on the dashboard |
 | `ml_readings` | Past readings and what happened in the next hour |
 | `ml_station_hour_history`, `ml_bikes_hour_history` | Past run-out rates used by the forecast |
 | `ml_training_examples` | Features and outcomes, with the last days held out |
@@ -184,12 +194,11 @@ Where a dbt test could catch the bug again, there is one.
   different.
 - The feed reports bikes, not trips. A station with equal arrivals and
   departures looks idle.
-
 - The forecast treats holidays as normal days of the week, and has only seen
   November and December.
 
-**Next:** use the forecast to replace the "Por vaciarse" alert, which still
-follows the current pace.
+**Next:** teach the forecast about public holidays, and measure whether live
+accuracy recovers on normal working days in January.
 
 ## Run it locally
 
