@@ -73,29 +73,6 @@ warnings came true and 22% of run-outs were detected. In the week up to that
 day the test gave 45% and 26%, against 31% and 17% for the pace rule. The
 dashboard shows the live score next to the forecast.
 
-### What holidays taught the model
-
-On a holiday nobody commutes, but the first version compared 25 December with
-working Fridays. I replayed five days off (16 November, 24, 25 and 31 December,
-and 1 January until 15:00), training each time only with the days before:
-
-| | Holidays as working days | Holidays as weekends |
-|---|---|---|
-| Run-outs expected (10,021 happened) | 12,021 | **9,991** |
-| Warnings that came true | 41% | **51%** |
-| Run-outs detected | **31%** | 24% |
-
-A run-out counts once per forecast: a station that is about to empty appears in up
-to four of them, one every 15 minutes.
-
-It gives fewer warnings and they are right more often. The ranking of stations
-improved on all five days, and normal days stayed the same (53% in both).
-
-Official holidays are written as rules from Mexico's labor law, so no list needs
-updating. 24 and 31 December are not official, but behaved like a day off. The
-other working days of the Christmas holidays did not: treating them as weekends
-made all six worse, so they stay as working days.
-
 ![Dashboard page "Próxima hora": expected run-outs, live accuracy, station map by risk, expected run-outs per zone, and the stations to visit before they run out](docs/next-hour.png)
 
 It is a logistic regression with 14 features: bikes left, recent movement, what
@@ -119,6 +96,29 @@ compared with a normal day.
 
 More than half of the live warnings do not come true. Use the forecast to rank
 visits, not as a certainty.
+
+### What holidays taught the model
+
+On a holiday nobody commutes, but the first version compared 25 December with
+working Fridays. I replayed five days off (16 November, 24, 25 and 31 December,
+and 1 January until 15:00), training each time only with the days before:
+
+| | Holidays as working days | Holidays as weekends |
+|---|---|---|
+| Run-outs expected (10,021 happened) | 12,021 | **9,991** |
+| Warnings that came true | 41% | **51%** |
+| Run-outs detected | **31%** | 24% |
+
+A run-out counts once per forecast: a station that is about to empty appears in up
+to four of them, one every 15 minutes.
+
+It gives fewer warnings and they are right more often. The ranking of stations
+improved on all five days, and normal days stayed the same (53% in both).
+
+Official holidays are written as rules from Mexico's labor law, so no list needs
+updating. 24 and 31 December are not official, but behaved like a day off. The
+other working days of the Christmas holidays did not: treating them as weekends
+made all six worse, so they stay as working days.
 
 ## Architecture
 
