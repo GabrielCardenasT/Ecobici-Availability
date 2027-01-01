@@ -70,9 +70,28 @@ seen (1.29 million readings):
 
 Live results are lower so far. On 31 December, its first full day, 38% of 993
 warnings came true and 22% of run-outs were detected. In the week up to that
-day the test gave 45% and 26%, against 31% and 17% for the pace rule. It still
-beats the rule, but holidays are harder to predict. The dashboard shows the live
-score next to the forecast.
+day the test gave 45% and 26%, against 31% and 17% for the pace rule. The
+dashboard shows the live score next to the forecast.
+
+### What holidays taught the model
+
+On a holiday nobody commutes, but the first version compared 25 December with
+working Fridays. I replayed five days off (16 November, 24, 25 and 31 December,
+and 1 January until 15:00), training each time only with the days before:
+
+| | Holidays as working days | Holidays as weekends |
+|---|---|---|
+| Run-outs expected (10,021 happened) | 12,021 | **9,991** |
+| Warnings that came true | 41% | **51%** |
+| Run-outs detected | **31%** | 24% |
+
+It gives fewer warnings and they are right more often. The ranking of stations
+improved on all five days, and normal days stayed the same (53% in both).
+
+Official holidays are written as rules from Mexico's labor law, so no list needs
+updating. 24 and 31 December are not official, but behaved like a day off. The
+other working days of the Christmas holidays did not: treating them as weekends
+made all six worse, so they stay as working days.
 
 ![Dashboard page "Próxima hora": expected run-outs, live accuracy, station map by risk, expected run-outs per zone, and the stations to visit before they run out](docs/next-hour.png)
 
@@ -106,7 +125,7 @@ flowchart LR
     B --> C{Pydantic<br/>data contract}
     C -- valid --> D[(BigQuery raw<br/>partitioned by day)]
     C -- over 5% invalid --> X[Run fails<br/>nothing is written]
-    D --> E[dbt: 17 models, 66 tests<br/>staging → intermediate → marts]
+    D --> E[dbt: 17 models, 67 tests<br/>staging → intermediate → marts]
     E --> F[Looker Studio]
     E -- history --> T[scikit-learn<br/>trains once a day]
     T -- coefficients --> E
@@ -177,7 +196,7 @@ Where a dbt test could catch the bug again, there is one.
 | `mart_system_kpis` | System KPIs per snapshot, with 24h change and baseline |
 | `mart_zone_kpis` | The same KPIs per zone |
 | `mart_cluster_health` | Zone health score and flow direction |
-| `mart_hourly_baseline` | Typical availability per zone, day type and hour |
+| `mart_hourly_baseline` | Typical availability per zone, hour and type of day (holidays count as weekends) |
 | `vw_zone_availability_by_hour` | Hourly pattern of each zone |
 | `mart_pipeline_audit` | Hourly ingestion health |
 | `mart_empty_forecast` | Probability of running out in the next hour, per station |
@@ -195,11 +214,11 @@ Where a dbt test could catch the bug again, there is one.
   different.
 - The feed reports bikes, not trips. A station with equal arrivals and
   departures looks idle.
-- The forecast treats holidays as normal days of the week, and has only seen
-  November and December.
+- The forecast has only seen November and December, and five days off. The rule
+  for 24 and 31 December rests on one year.
 
-**Next:** teach the forecast about public holidays, and measure whether live
-accuracy recovers on normal working days in January.
+**Next:** measure whether live accuracy recovers on normal working days in
+January.
 
 ## Run it locally
 
