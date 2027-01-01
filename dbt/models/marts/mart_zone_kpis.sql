@@ -72,5 +72,5 @@ SELECT
 FROM with_yesterday y
 LEFT JOIN {{ ref('mart_hourly_baseline') }} b
     ON  b.zone        = y.neighborhood_cluster
-    AND b.day_type    = IF(EXTRACT(DAYOFWEEK FROM y.ingested_at_cdmx) IN (1, 7), 'weekend', 'weekday')
+    AND b.day_type    = {{ day_type('y.ingested_at_cdmx') }}
     AND b.hour_of_day = EXTRACT(HOUR FROM y.ingested_at_cdmx)

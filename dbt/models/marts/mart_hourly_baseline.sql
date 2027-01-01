@@ -17,7 +17,7 @@
 
   Grain: one row per zone x day_type x hour_of_day.
     zone      : each operational zone, plus 'All zones'
-    day_type  : 'weekday' | 'weekend' (commuting patterns differ)
+    day_type  : 'weekday' | 'weekend', which includes holidays (macros/day_type.sql)
 
   Why read the raw source and not staging?
     Staging keeps only lookback_days (2) to stay cheap for the velocity
@@ -95,8 +95,7 @@ labelled AS (
 
     SELECT
         zone,
-        -- BigQuery DAYOFWEEK: 1 = Sunday, 7 = Saturday
-        IF(EXTRACT(DAYOFWEEK FROM ingested_at_cdmx) IN (1, 7), 'weekend', 'weekday') AS day_type,
+        {{ day_type('ingested_at_cdmx') }} AS day_type,
         EXTRACT(HOUR FROM ingested_at_cdmx)                                         AS hour_of_day,
         DATE(ingested_at_cdmx)                                                      AS service_date,
         availability_pct,

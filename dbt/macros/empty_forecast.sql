@@ -33,7 +33,7 @@ FROM (
     SELECT
         *,
         EXTRACT(HOUR FROM ingested_at_cdmx)                                   AS local_hour,
-        IF(EXTRACT(DAYOFWEEK FROM ingested_at_cdmx) IN (1, 7), 'weekend', 'weekday') AS day_type,
+        {{ day_type('ingested_at_cdmx') }} AS day_type,
         LEAST(num_bikes_available, 15)                                        AS bikes_bucket,
         {{ bikes_ago(15) }} AS bikes_15,
         {{ bikes_ago(30) }} AS bikes_30,
