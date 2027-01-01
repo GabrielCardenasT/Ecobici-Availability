@@ -85,6 +85,9 @@ and 1 January until 15:00), training each time only with the days before:
 | Warnings that came true | 41% | **51%** |
 | Run-outs detected | **31%** | 24% |
 
+A run-out counts once per forecast: a station that is about to empty appears in up
+to four of them, one every 15 minutes.
+
 It gives fewer warnings and they are right more often. The ranking of stations
 improved on all five days, and normal days stayed the same (53% in both).
 
